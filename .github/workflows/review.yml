@@ -1,0 +1,49 @@
+name: Code Review (Reusable)
+
+on:
+  workflow_call:
+
+jobs:
+  review:
+    name: 代码审查
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+        if: hashFiles('package.json') != ''
+
+      # ── 1. JS 语法检查 ─────────────────────────────────────────────
+      - name: 🔍 JS 语法检查
+        run: |
+          find src -name "*.js" -print0 | xargs -0 node --check
+          echo "✅ 语法检查通过"
+        if: hashFiles('src/**/*.js') != ''
+
+      # ── 2. ESLint ──────────────────────────────────────────────────
+      - name: 📦 安装依赖
+        run: npm ci
+        if: hashFiles('package.json') != ''
+
+      - name: 🧹 ESLint
+        run: npx eslint src/ --max-warnings 0
+        if: hashFiles('package.json') != '' && hashFiles('eslint.config.*', '.eslintrc*') != ''
+
+      # ── 3. 依赖安全扫描 ────────────────────────────────────────────
+      - name: 🔒 npm audit
+        run: npm audit --audit-level=high
+        if: hashFiles('package.json') != ''
+
+      # ── 4. 密钥扫描 ────────────────────────────────────────────────
+      - name: 🕵️ Gitleaks 密钥扫描
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
